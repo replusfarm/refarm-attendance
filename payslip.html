@@ -1,0 +1,821 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Re:+farm 給与明細</title>
+
+<style>
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 20px;
+  background: #f5f7f4;
+  font-family: sans-serif;
+  color: #222;
+}
+
+.container {
+  max-width: 520px;
+  margin: 20px auto;
+  background: white;
+  padding: 24px;
+  border-radius: 16px;
+  box-shadow: 0 3px 12px #0001;
+}
+
+h1, h2 {
+  text-align: center;
+}
+
+h1 {
+  color: #287b45;
+  margin: 0;
+}
+
+h2 {
+  font-size: 21px;
+}
+
+h3 {
+  font-size: 15px;
+  margin: 18px 0 4px;
+  color: #20533d;
+}
+
+label {
+  display: block;
+  margin: 12px 0 5px;
+}
+
+input, button {
+  width: 100%;
+  font: inherit;
+  padding: 12px;
+  border-radius: 8px;
+}
+
+input {
+  border: 1px solid #aaa;
+}
+
+button {
+  background: #287b45;
+  color: white;
+  border: 0;
+  font-weight: bold;
+  margin-top: 12px;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: .5;
+}
+
+.back {
+  background: #20533d;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+th, td {
+  padding: 7px;
+  border-bottom: 1px solid #ddd;
+  text-align: left;
+}
+
+td {
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.net {
+  background: #edf5ef;
+  padding: 15px;
+  text-align: center;
+  border-radius: 8px;
+}
+
+.net strong {
+  display: block;
+  font-size: 28px;
+}
+
+#message {
+  white-space: pre-wrap;
+  color: #8b2525;
+  overflow-wrap: anywhere;
+}
+
+#countdown {
+  font-size: 13px;
+  color: #555;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+@page {
+  size: A4 portrait;
+  margin: 15mm;
+}
+
+@media print {
+  body {
+    background: white;
+    padding: 0;
+  }
+
+  .container {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    box-shadow: none;
+    border-radius: 0;
+  }
+
+  .controls {
+    display: none !important;
+  }
+
+  body:not(.print-ready) #slip {
+    display: none !important;
+  }
+
+  h3 {
+    break-after: avoid;
+  }
+
+  tr {
+    break-inside: avoid;
+  }
+
+  .net {
+    border: 1px solid #aaa;
+  }
+
+  th, td {
+    padding: 5px;
+  }
+}
+</style>
+</head>
+
+<body>
+
+<main class="container">
+
+  <h1>Re:+farm</h1>
+  <h2>給与明細書</h2>
+
+  <div class="controls">
+
+    <p id="message" role="status">
+      認証状態を確認しています…
+    </p>
+
+    <form id="auth" hidden>
+
+      <label id="passLabel" for="password">
+        給与明細PASS
+      </label>
+
+      <input
+        id="password"
+        type="password"
+        minlength="6"
+        maxlength="128"
+        required
+        autocomplete="current-password">
+
+      <div id="confirmBox" hidden>
+
+        <label for="confirmation">
+          給与明細PASS（確認）
+        </label>
+
+        <input
+          id="confirmation"
+          type="password"
+          maxlength="128"
+          autocomplete="new-password">
+
+      </div>
+
+      <button id="authButton" type="submit">
+        認証する
+      </button>
+
+    </form>
+
+    <form id="selection" hidden>
+
+      <label for="month">対象年月</label>
+
+      <input id="month" type="month" required>
+
+      <button id="loadButton" type="submit">
+        給与明細を表示
+      </button>
+
+      <p id="countdown"></p>
+
+    </form>
+
+  </div>
+
+  <section id="slip" hidden>
+
+    <p id="period"
+       style="text-align:center;font-weight:bold">
+    </p>
+
+    <table id="identity"></table>
+
+    <div class="net">
+      差引支給額
+      <strong id="netPay"></strong>
+    </div>
+
+    <h3>勤怠情報</h3>
+    <table id="attendance"></table>
+
+    <h3>支給項目</h3>
+    <table id="payments"></table>
+
+    <h3>控除項目</h3>
+    <table id="deductions"></table>
+
+  </section>
+
+  <div class="controls">
+
+    <button id="printButton" hidden>
+      PDF保存・印刷
+    </button>
+
+    <button id="lockButton" hidden>
+      閲覧を終了する
+    </button>
+
+    <button class="back" id="backButton">
+      打刻画面に戻る
+    </button>
+
+  </div>
+
+</main>
+
+<script>
+
+'use strict';
+
+const GAS_URL =
+  'https://script.google.com/macros/s/AKfycbzrhMtfCLkAUlRaYLUBBvfbH9GN3sxyWpW-P0NXM1Na32w6bVFEKRh1gKdZE3Ig5mYjhQ/exec';
+
+const $ = id => document.getElementById(id);
+
+const loginToken =
+  sessionStorage.getItem('refarmToken');
+
+let registered = false;
+let viewToken = '';
+let deadline = 0;
+let timer = null;
+let generation = 0;
+let busy = false;
+
+
+function message(s) {
+  $('message').textContent = s;
+}
+
+
+async function api(action, extra = {}) {
+
+  const response = await fetch(GAS_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'text/plain'
+    },
+    body: JSON.stringify({
+      action,
+      loginToken,
+      ...extra
+    }),
+    cache: 'no-store'
+  });
+
+  if (!response.ok) {
+    throw Error('通信に失敗しました。');
+  }
+
+  const result = await response.json();
+
+  if (!result.success) {
+    throw Error(
+      result.message || '処理に失敗しました。'
+    );
+  }
+
+  return result.data;
+}
+
+
+function clearSlip() {
+
+  $('slip').hidden = true;
+  $('printButton').hidden = true;
+
+  document.body.classList.remove('print-ready');
+
+  for (const id of [
+    'period',
+    'identity',
+    'netPay',
+    'attendance',
+    'payments',
+    'deductions'
+  ]) {
+    $(id).textContent = '';
+  }
+}
+
+
+function lock(
+  s = '給与明細PASSを入力してください。'
+) {
+
+  generation++;
+  viewToken = '';
+  deadline = 0;
+
+  clearInterval(timer);
+  clearSlip();
+
+  $('password').value = '';
+  $('confirmation').value = '';
+
+  $('selection').hidden = true;
+  $('lockButton').hidden = true;
+  $('auth').hidden = false;
+
+  message(s);
+}
+
+
+function setupAuth() {
+
+  $('confirmBox').hidden = registered;
+
+  $('confirmation').required = !registered;
+
+  $('password').autocomplete = registered
+    ? 'current-password'
+    : 'new-password';
+
+  $('passLabel').textContent = registered
+    ? '給与明細PASS'
+    : '新しい給与明細PASS（6文字以上）';
+
+  $('authButton').textContent = registered
+    ? '認証する'
+    : 'PASSを登録する';
+
+  $('auth').hidden = false;
+
+  message(
+    registered
+      ? '給与明細PASSを入力してください。'
+      : '初回の給与明細PASSを設定してください。'
+  );
+}
+
+
+function valid() {
+
+  return (
+    !!viewToken &&
+    Date.now() < deadline &&
+    sessionStorage.getItem('refarmToken') === loginToken
+  );
+}
+
+
+function tick() {
+
+  if (!valid()) {
+
+    lock(
+      '閲覧時間が終了しました。再認証してください。'
+    );
+
+    return;
+  }
+
+  $('countdown').textContent =
+    '閲覧可能時間：残り ' +
+    Math.ceil((deadline - Date.now()) / 1000) +
+    ' 秒';
+}
+
+
+function money(v) {
+
+  return (
+    v === null ||
+    v === undefined ||
+    v === '' ||
+    !Number.isFinite(Number(v))
+  )
+    ? '—'
+    : Number(v).toLocaleString('ja-JP') + ' 円';
+}
+
+
+function minutes(v) {
+
+  const n = Number(v);
+
+  return (
+    v == null ||
+    !Number.isFinite(n) ||
+    n < 0
+  )
+    ? '—'
+    : Math.floor(n / 60) +
+      '時間' +
+      String(Math.floor(n % 60)).padStart(2, '0') +
+      '分';
+}
+
+
+function rows(id, items) {
+
+  const table = $(id);
+
+  table.textContent = '';
+
+  for (const [label, value] of items) {
+
+    const tr = document.createElement('tr');
+    const th = document.createElement('th');
+    const td = document.createElement('td');
+
+    th.scope = 'row';
+    th.textContent = label;
+    td.textContent = value;
+
+    tr.append(th, td);
+    table.append(tr);
+  }
+}
+
+
+function render(d) {
+
+  $('period').textContent =
+    d.month.replace('-', '年') + '月分';
+
+  rows('identity', [
+    ['氏名', d.name + ' 様'],
+    ['雇用区分', d.employmentType],
+    ['支払日', d.paymentDate || '—']
+  ]);
+
+  $('netPay').textContent = money(d.netPay);
+
+  rows('attendance', [
+    ['出勤日数', d.attendanceDays + ' 日'],
+    ['実働時間', minutes(d.workMinutes)],
+    ['深夜勤務', minutes(d.nightMinutes)],
+    ['時給', money(d.hourlyRate)]
+  ]);
+
+  rows('payments', [
+    ['基本給', money(d.basePay)],
+    ['深夜割増', money(d.nightPremium)],
+    ['通勤手当', money(d.commutingPay)],
+    ['課税その他手当', money(d.taxableAllowance)],
+    ['非課税その他手当', money(d.nonTaxableAllowance)],
+    ['総支給額', money(d.grossPay)]
+  ]);
+
+  rows('deductions', [
+    ['源泉所得税', money(d.withholdingTax)],
+    ['その他控除', money(d.otherDeductions)],
+    [
+      '控除合計',
+      d.withholdingTax == null ||
+      d.otherDeductions == null
+        ? '—'
+        : money(
+            Number(d.withholdingTax) +
+            Number(d.otherDeductions)
+          )
+    ]
+  ]);
+
+  $('slip').hidden = false;
+  $('printButton').hidden = false;
+
+  document.body.classList.add('print-ready');
+}
+
+
+$('auth').addEventListener('submit', async e => {
+
+  e.preventDefault();
+
+  if (busy) return;
+
+  let password = $('password').value;
+
+  if (
+    !registered &&
+    password !== $('confirmation').value
+  ) {
+
+    message('確認用PASSが一致しません。');
+    return;
+  }
+
+  busy = true;
+
+  $('authButton').disabled = true;
+
+  const g = generation;
+
+  try {
+
+    if (!registered) {
+
+      const r = await api(
+        'payslipRegisterPassword',
+        { password }
+      );
+
+      if (g !== generation) return;
+
+      if (!r || !r.success) {
+        throw Error(
+          r?.message || '登録に失敗しました。'
+        );
+      }
+
+      registered = true;
+
+      setupAuth();
+
+      message(
+        '登録しました。もう一度PASSを入力してください。'
+      );
+
+      return;
+    }
+
+    const r = await api(
+      'payslipVerifyPassword',
+      { password }
+    );
+
+    if (g !== generation) return;
+
+    if (!r || !r.success || !r.viewToken) {
+
+      throw Error(
+        r?.message || '認証に失敗しました。'
+      );
+    }
+
+    viewToken = r.viewToken;
+
+    deadline =
+      Date.now() +
+      Math.min(120, Number(r.expiresIn) || 120) * 1000;
+
+    $('auth').hidden = true;
+    $('selection').hidden = false;
+    $('lockButton').hidden = false;
+
+    message('対象年月を選択してください。');
+
+    tick();
+
+    timer = setInterval(tick, 1000);
+
+  } catch (err) {
+
+    if (g === generation) {
+      message(err.message);
+    }
+
+  } finally {
+
+    password = '';
+
+    $('password').value = '';
+    $('confirmation').value = '';
+
+    busy = false;
+
+    $('authButton').disabled = false;
+  }
+});
+
+
+$('selection').addEventListener(
+  'submit',
+  async e => {
+
+    e.preventDefault();
+
+    if (busy) return;
+
+    if (!valid()) {
+      lock();
+      return;
+    }
+
+    clearSlip();
+
+    busy = true;
+
+    $('loadButton').disabled = true;
+
+    const g = generation;
+
+    try {
+
+      const d = await api(
+        'payslipGetMyPayslip',
+        {
+          viewToken,
+          month: $('month').value
+        }
+      );
+
+      if (
+        g !== generation ||
+        !valid()
+      ) return;
+
+      if (
+        !d ||
+        d.month !== $('month').value
+      ) {
+        throw Error('対象年月が一致しません。');
+      }
+
+      render(d);
+
+      message('');
+
+    } catch (err) {
+
+      if (g === generation) {
+        message(err.message);
+      }
+
+    } finally {
+
+      busy = false;
+
+      $('loadButton').disabled = false;
+    }
+  }
+);
+
+
+$('month').addEventListener(
+  'change',
+  clearSlip
+);
+
+
+$('printButton').onclick = () => {
+
+  if (!valid()) {
+    lock();
+    return;
+  }
+
+  if (!$('slip').hidden) {
+    window.print();
+  }
+};
+
+
+$('lockButton').onclick = () => {
+  lock();
+};
+
+
+$('backButton').onclick = () => {
+
+  lock();
+
+  location.href = 'punch.html';
+};
+
+
+window.addEventListener('pagehide', () => {
+
+  if (viewToken || busy) {
+    lock();
+  }
+});
+
+
+window.addEventListener('pageshow', e => {
+
+  if (e.persisted) {
+    location.reload();
+  }
+});
+
+
+document.addEventListener(
+  'visibilitychange',
+  () => {
+
+    if (viewToken && !valid()) {
+      lock();
+    }
+  }
+);
+
+
+(async () => {
+
+  if (!loginToken) {
+
+    location.replace('login-test.html');
+    return;
+  }
+
+  const parts = new Intl.DateTimeFormat(
+    'en-CA',
+    {
+      timeZone: 'Asia/Tokyo',
+      year: 'numeric',
+      month: 'numeric',
+      day: 'numeric'
+    }
+  ).formatToParts(new Date());
+
+  const get = t =>
+    Number(parts.find(p => p.type === t).value);
+
+  const d = new Date(
+    Date.UTC(
+      get('year'),
+      get('month') - (get('day') >= 10 ? 2 : 3),
+      1
+    )
+  );
+
+  $('month').value =
+    d.toISOString().slice(0, 7);
+
+  $('month').max = $('month').value;
+
+  try {
+
+    const r = await api(
+      'payslipGetPasswordStatus'
+    );
+
+    if (typeof r?.registered !== 'boolean') {
+
+      throw Error(
+        '認証状態を取得できませんでした。'
+      );
+    }
+
+    registered = r.registered;
+
+    setupAuth();
+
+  } catch (err) {
+
+    message(
+      err.message +
+      '\nページを再読み込みしてください。'
+    );
+  }
+
+})();
+
+</script>
+
+</body>
+</html>
