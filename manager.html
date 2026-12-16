@@ -1085,7 +1085,18 @@ async function showRecalcPrecheck(presetMonth) {
     await loadPayslipList();
   } catch (error) {
     const sheetMonthMatch = !executing && String(error.message).match(/給与計算Q2（(\d{4}-\d{2})）/);
-    if (sheetMonthMatch && sheetMonthMatch[1] !== month &&
+    if (sheetMonthMatch && month > sheetMonthMatch[1]) {
+      if (window.confirm(month + '分の給与計算を開始しますか？\n' +
+          sheetMonthMatch[1] + '分の確定済み給与明細はそのまま残ります。')) {
+        try {
+          const started = await callApi('managerPayrollStartMonth', {loginToken, managerToken, month});
+          alert(started.message || (month + '分の給与計算を開始しました。'));
+          setTimeout(() => showRecalcPrecheck(month), 0);
+        } catch (startError) {
+          alert('月替わり開始エラー：' + startError.message);
+        }
+      }
+    } else if (sheetMonthMatch && sheetMonthMatch[1] !== month &&
         window.confirm('給与計算シートの対象月は ' + sheetMonthMatch[1] + ' です。\n' +
           sheetMonthMatch[1] + ' の給与再計算として事前確認を続けますか？')) {
       setTimeout(() => showRecalcPrecheck(sheetMonthMatch[1]), 0);
