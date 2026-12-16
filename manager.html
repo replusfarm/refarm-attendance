@@ -1046,10 +1046,10 @@ form.append(
   item.appendChild(form);
 }
 
-async function showRecalcPrecheck() {
+async function showRecalcPrecheck(presetMonth) {
   const button = document.getElementById('recalcButton');
   if (button.disabled) return;
-  const month = prompt('給与再計算：対象年月を入力してください',
+  const month = presetMonth || prompt('給与再計算：対象年月を入力してください',
     new Date().toLocaleDateString('sv-SE', {timeZone: 'Asia/Tokyo'}).slice(0, 7));
   if (month === null) return;
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
@@ -1084,15 +1084,22 @@ async function showRecalcPrecheck() {
     document.getElementById('payslipMonth').value = month;
     await loadPayslipList();
   } catch (error) {
-    alert((executing ? '再計算の完了を確認できません：' : '事前確認エラー：') + error.message +
-      (executing ? '\n再実行する前に給与データを確認してください。' : ''));
+    const sheetMonthMatch = !executing && String(error.message).match(/給与計算Q2（(\d{4}-\d{2})）/);
+    if (sheetMonthMatch && sheetMonthMatch[1] !== month &&
+        window.confirm('給与計算シートの対象月は ' + sheetMonthMatch[1] + ' です。\n' +
+          sheetMonthMatch[1] + ' の給与再計算として事前確認を続けますか？')) {
+      setTimeout(() => showRecalcPrecheck(sheetMonthMatch[1]), 0);
+    } else {
+      alert((executing ? '再計算の完了を確認できません：' : '事前確認エラー：') + error.message +
+          (executing ? '\n再実行する前に給与データを確認してください。' : ''));
+    }
   } finally {
     button.disabled = false;
     button.textContent = '給与計算・再計算';
   }
 }
 
-async function confirmPayrollPayslips() {
+    async function confirmPayrollPayslips() {
   const month = document.getElementById('payrollFinalizeMonth').value;
   const message = document.getElementById('payrollFinalizeMessage');
   const button = document.getElementById('payrollConfirmButton');
