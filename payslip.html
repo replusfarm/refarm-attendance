@@ -483,7 +483,7 @@ function rows(id, items) {
 function render(d) {
 
   $('period').textContent =
-    d.month.replace('-', '年') + '月分';
+    d.month.replace('-', '年') + '月分' + (d.slipType === '労働対価参考明細' ? ' 労働対価参考明細' : '');
 
   rows('identity', [
     ['氏名', d.name + ' 様'],
@@ -492,6 +492,7 @@ function render(d) {
   ]);
 
   $('netPay').textContent = money(d.netPay);
+    if (d.slipType === '労働対価参考明細') { const note = document.createElement('p'); note.textContent = '参考明細です。給与の支払いではありません。'; $('netPay').parentElement.after(note); }
 
   rows('attendance', [
     ['出勤日数', d.attendanceDays + ' 日'],
