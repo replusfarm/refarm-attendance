@@ -136,6 +136,19 @@
 
   <p id="attendanceMessage" role="status"></p>
   <div id="attendanceResults"></div>
+      <h3>打刻を追加</h3>
+      <label for="addPunchType">区分</label>
+      <select id="addPunchType" style="width:100%;padding:15px;font-size:16px;border:1px solid #bbb;border-radius:10px;">
+        <option value="出勤">出勤</option>
+        <option value="休憩開始">休憩開始</option>
+        <option value="休憩終了">休憩終了</option>
+        <option value="退勤">退勤</option>
+      </select>
+      <label for="addPunchTime">時刻</label>
+      <input id="addPunchTime" type="time">
+      <label for="addPunchReason">追加理由</label>
+      <input id="addPunchReason" type="text" placeholder="追加理由（必須）">
+      <button type="button" id="addPunchButton" onclick="addAttendancePunch()">この打刻を追加</button>
 
   <button class="secondary" onclick="hideAttendancePanel()">
     管理メニューに戻る
@@ -714,6 +727,39 @@ async function showAttendancePanel() {
 function hideAttendancePanel() {
   document.getElementById('attendancePanel').style.display = 'none';
   document.getElementById('managerPanel').style.display = 'block';
+}
+
+async function addAttendancePunch() {
+  const employeeNameValue = document.getElementById('attendanceEmployee').value.trim();
+  const date = document.getElementById('attendanceDate').value;
+  const type = document.getElementById('addPunchType').value;
+  const time = document.getElementById('addPunchTime').value;
+  const reason = document.getElementById('addPunchReason').value.trim();
+  if (!employeeNameValue || !date || !type || !time || !reason) {
+    alert('従業員・対象日・区分・時刻・追加理由をすべて入力してください。');
+    return;
+  }
+  const dateParts = date.split('-');
+  if (!window.confirm(employeeNameValue + 'さんの' + Number(dateParts[1]) + '月' + Number(dateParts[2]) + '日に『' + type + ' ' + time + '』を追加しますか？')) {
+    return;
+  }
+  const managerToken = sessionStorage.getItem('refarmManagerToken');
+  if (!managerToken) {
+    alert('Majesty認証が必要です。');
+    return;
+  }
+  const button = document.getElementById('addPunchButton');
+  button.disabled = true;
+  try {
+    const data = await callApi('managerAttendanceAdd', {loginToken, managerToken, employeeName: employeeNameValue, date, type, time, reason});
+    alert(data.message || '打刻を追加しました。給与の再計算が必要です。');
+    document.getElementById('addPunchReason').value = '';
+    await loadAttendanceHistory();
+  } catch (error) {
+    alert('打刻追加エラー：' + error.message);
+  } finally {
+    button.disabled = false;
+  }
 }
 
 async function loadAttendanceHistory() {
