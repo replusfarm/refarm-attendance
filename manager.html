@@ -513,7 +513,12 @@ async function checkPayrollBeforeFinalize() {
     ).toISOString().slice(0, 10);
 
     // 全員の給与明細が確定済みか確認
-    const allConfirmed =
+    const allPublished =
+          Number.isInteger(data.targetCount) &&
+          data.targetCount > 0 &&
+          data.targets.length === data.targetCount &&
+          data.targets.every(item => item.payslipStatus === '公開済み');
+        const allConfirmed =
       Number.isInteger(data.targetCount) &&
       data.targetCount > 0 &&
       data.targets.length === data.targetCount &&
@@ -529,10 +534,18 @@ const nonStatusErrors = data.errors.filter(error =>
 );
 
 publishButton.disabled = !(
-  allConfirmed &&
-  nonStatusErrors.length === 0 &&
-  today >= releaseDate
-);
+          allConfirmed &&
+          !allPublished &&
+          nonStatusErrors.length === 0 &&
+          today >= releaseDate
+        );
+
+        // 確定済み・公開済みの月は判定表示を分かりやすくする
+        if (allPublished && nonStatusErrors.length === 0) {
+          message.textContent = '対象年月：' + month + '\n判定：公開済みです。';
+        } else if (allConfirmed && nonStatusErrors.length === 0) {
+          message.textContent = '対象年月：' + month + '\n判定：' + (today >= releaseDate ? '確定済みです。公開できます。' : '確定済みです。公開開始日（' + releaseDate + '）以降に公開できます。');
+        }
 
 
   } catch (error) {
