@@ -63,7 +63,7 @@
     }
     #managerPanel { display: none; }
     .note { color: #666; font-size: 13px; }
-  </style>
+  #payslipPrintArea { display: none; } @page { size: A4 portrait; margin: 15mm; } @media print { body > *:not(#payslipPrintArea) { display: none !important; } #payslipPrintArea { display: block !important; color: #000; background: #fff; font-family: sans-serif; } .payslip-print-title { text-align: center; font-size: 20pt; margin: 0 0 8mm; } .payslip-print-note { text-align: center; margin: 0 0 6mm; } .payslip-print-table { width: 100%; border-collapse: collapse; font-size: 12pt; } .payslip-print-table th, .payslip-print-table td { border: 1px solid #333; padding: 3mm; } .payslip-print-table th { width: 40%; background: #eee; text-align: left; } .payslip-print-table td { text-align: right; } .payslip-print-net th, .payslip-print-net td { font-size: 16pt; font-weight: bold; background: #ddd; } } </style>
 </head>
 <body>
   <header>
@@ -615,7 +615,7 @@ publishButton.disabled = !(
          makePayslipDetail('差引支給額', money(slip.netPay)),
          makePayslipDetail('状態', slip.status || '未入力')
        );
-       results.appendChild(card);
+       const pdfButton = document.createElement('button'); pdfButton.type = 'button'; pdfButton.textContent = 'PDF保存'; pdfButton.onclick = () => printPayslip(month, slip); card.appendChild(pdfButton); results.appendChild(card);
      }
      message.textContent = results.childElementCount + '件の給与明細を表示しています（閲覧専用）。';
    } catch (error) {
@@ -624,7 +624,7 @@ publishButton.disabled = !(
      button.disabled = false;
    }
  }
-async function loadPayrollPreview() {
+function printPayslip(month, slip) { const area = document.getElementById('payslipPrintArea'); const yen = v => (Number(v) || 0).toLocaleString('ja-JP') + '円'; const mins = v => { const n = Number(v) || 0; return Math.floor(n / 60) + '時間' + (n % 60) + '分'; }; const isReference = slip.slipType === '労働対価参考明細'; const parts = month.split('-'); const title = document.createElement('h1'); title.className = 'payslip-print-title'; title.textContent = Number(parts[0]) + '年' + Number(parts[1]) + '月分 ' + (isReference ? '労働対価参考明細' : '給与明細'); area.replaceChildren(title); if (isReference) { const note = document.createElement('p'); note.className = 'payslip-print-note'; note.textContent = '参考明細です。給与の支払いではありません。'; area.appendChild(note); } const paymentDate = /^(\d{4})-(\d{2})-(\d{2})$/.test(slip.paymentDate || '') ? slip.paymentDate.replace(/^(\d{4})-(\d{2})-(\d{2})$/, (m, y, mo, d) => Number(y) + '年' + Number(mo) + '月' + Number(d) + '日') : (slip.paymentDate || '未入力'); const rows = [['氏名', slip.employeeName || '未入力'], ['雇用区分', slip.employmentType || '未入力'], ['支払予定日', paymentDate], ['出勤日数', (Number(slip.attendanceDays) || 0) + '日'], ['実働時間', mins(slip.workMinutes)], ['深夜時間', mins(slip.nightMinutes)], ['時給', yen(slip.hourlyRate)], ['基本給', yen(slip.basePay)], ['深夜割増', yen(slip.nightPremium)], ['交通費', yen(slip.commutingPay)], ['課税手当', yen(slip.taxableAllowance)], ['非課税手当', yen(slip.nonTaxableAllowance)], ['総支給額', yen(slip.grossPay)], ['源泉所得税', yen(slip.incomeTax)], ['その他控除', yen(slip.deductions)], ['差引支給額', yen(slip.netPay)]]; const table = document.createElement('table'); table.className = 'payslip-print-table'; for (const [label, value] of rows) { const tr = document.createElement('tr'); if (label === '差引支給額') tr.className = 'payslip-print-net'; const th = document.createElement('th'); th.textContent = label; const td = document.createElement('td'); td.textContent = value; tr.append(th, td); table.appendChild(tr); } area.appendChild(table); const originalTitle = document.title; document.title = '給与明細_' + month + '_' + (slip.employeeName || ''); const restoreTitle = () => { document.title = originalTitle; window.removeEventListener('afterprint', restoreTitle); }; window.addEventListener('afterprint', restoreTitle); window.print(); } async function loadPayrollPreview() {
   const month = document.getElementById('payrollPreviewMonth').value;
   const message = document.getElementById('payrollPreviewMessage');
   const results = document.getElementById('payrollPreviewResults');
@@ -1480,6 +1480,6 @@ async function savePayDeduction() {
 }
 
   </script>
-</body>
+<div id="payslipPrintArea"></div></body>
 </html>
 ```
