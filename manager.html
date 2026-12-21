@@ -73,21 +73,10 @@
 
   <main>
     <section class="card" id="loginPanel">
-      <h3>Majesty認証</h3>
-      <p>Majesty codeを入力してください。</p>
+      <h3>Majesty</h3>
+      <p id="loginStatus">管理者かどうか確認しています。</p>
 
-      <input
-        id="managerPassword"
-        type="password"
-        autocomplete="off"
-        placeholder="Majesty code"
-      >
-
-      <button id="loginButton" onclick="managerLogin()">
-        Majesty code
-      </button>
-
-      <p id="message"></p>
+      <p id="message"></p><button class="secondary" id="backButton" style="display:none;" onclick="location.href='punch.html'">打刻画面に戻る</button>
     </section>
 
     <section class="card" id="managerPanel">
@@ -333,23 +322,17 @@
     }
 
     async function managerLogin() {
-      const password =
-        document.getElementById('managerPassword').value;
       const message = document.getElementById('message');
-      const button = document.getElementById('loginButton');
+      const button = document.getElementById('backButton');
 
-      if (!password) {
-        message.textContent = 'Majesty codeを入力してください。';
-        return;
-      }
-
+      
       button.disabled = true;
-      message.textContent = '認証中...';
+      message.textContent = '';
 
       try {
         const result = await callApi('managerLogin', {
           loginToken: loginToken,
-          payslipPassword: password
+          
         });
 
         if (!result.success || !result.managerToken) {
@@ -361,7 +344,7 @@
           result.managerToken
         );
 
-        document.getElementById('managerPassword').value = '';
+        document.getElementById('loginStatus').textContent = '';
         document.getElementById('loginPanel').style.display = 'none';
         document.getElementById('managerPanel').style.display = 'block';
         document.getElementById('welcome').textContent =
@@ -369,17 +352,17 @@
 
       } catch (error) {
         message.textContent = error.message === '給与明細PASSが違います'
-  ? 'Majesty code mismatch'
-  : error.message;
+  ? 'Majestyは管理者専用です'
+  : error.message; document.getElementById('loginStatus').textContent = ''; button.style.display = 'block';
       } finally {
         button.disabled = false;
       }
     }
 
-    async function logoutManager() {
+    managerLogin(); async function logoutManager() {
       sessionStorage.removeItem('refarmManagerToken');
       document.getElementById('managerPanel').style.display = 'none';
-      document.getElementById('loginPanel').style.display = 'block';
+      location.href = 'punch.html'; return;
       document.getElementById('message').textContent =
         'Majesty画面からログアウトしました';
     }
